@@ -27,17 +27,36 @@ bot's long-term memory. The skill tells the bot to:
 It uses the tool names and parameters of the self-hosted server
 (`remember`, `recall`, `forget`), not Cognee's hosted cloud service.
 
-The plugin contains no `mcp.json` and no hooks: the Cognee MCP server is part
-of Kobaloi's own setup, and the plugin only adds the skill.
+The plugin contains no `mcp.json`: the Cognee MCP server is part of Kobaloi's
+own setup. It does ship one hook — the reminder hook below.
+
+## The reminder hook
+
+`hooks.json` registers one `UserPromptSubmit` hook (Agent Plugins 1.1.0,
+spec §7.3.5, with no matcher): `hooks/remember-reminder.mjs`, run with
+`node`. For every message a user submits, the hook prints the event's
+`additional_context` result — a short reminder that if the message contains
+anything worth remembering (preferences, decisions, important facts), the bot
+should save it with the Cognee `remember` tool, following the `cognee-memory`
+skill. Kobaloi folds that context into the bot's context for the message, so
+the reminder reaches the bot before it answers.
+
+The hook only prints text: it never contacts Cognee or any network service,
+and it expresses no decision — it never denies a request.
 
 ## Layout
 
 ```
 plugin.json                          Agent Plugins 1.1.0 manifest
+hooks.json                           Agent Plugins 1.1.0 hooks: one
+                                     UserPromptSubmit handler
+hooks/remember-reminder.mjs          the reminder hook (Node)
 skills/cognee-memory/SKILL.md        the memory skill
 schemas/plugin-1.1.0.schema.json     verbatim copy of the official 1.1.0
                                      manifest schema (Apache-2.0), for
                                      offline validation
+schemas/hooks-1.1.0.schema.json      verbatim copy of the official 1.1.0
+                                     hooks schema (Apache-2.0)
 scripts/validate.py                  runs the checks below
 ```
 
@@ -48,12 +67,14 @@ python3 scripts/validate.py
 ```
 
 Validates `plugin.json` against the official Agent Plugins 1.1.0 manifest
-schema and every `SKILL.md` frontmatter against the Agent Skills
-specification. Requires `pyyaml` and `jsonschema`.
+schema, `hooks.json` against the official Agent Plugins 1.1.0 hooks schema
+(and that its handlers name files this repository contains), and every
+`SKILL.md` frontmatter against the Agent Skills specification. Requires
+`pyyaml` and `jsonschema`.
 
 ## Credits
 
 The skill is adapted from Cognee's own `cognee-memory` skill in
 [cognee-integrations](https://github.com/topoteretes/cognee-integrations/blob/main/integrations/grok-bot/skills/cognee-memory/SKILL.md),
 Copyright Cognee / topoteretes, licensed under the Apache License 2.0. The
-vendored Agent Plugins schema is likewise Apache-2.0.
+vendored Agent Plugins schemas are likewise Apache-2.0.

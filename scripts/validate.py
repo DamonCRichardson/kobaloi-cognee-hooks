@@ -8,6 +8,12 @@
 2. Every skill's SKILL.md frontmatter must satisfy the Agent Skills
    specification (https://agentskills.io/specification), which the Agent
    Plugins spec defers to for the skill format (§7.1).
+3. hooks.json (this plugin ships one) must validate against the official
+   Agent Plugins 1.1.0 hooks schema (vendored verbatim at
+   schemas/hooks-1.1.0.schema.json, Apache-2.0), must target the same Agent
+   Plugins version as plugin.json (spec §7.3.2, §10.1), and every handler
+   command or argument that names a file inside the plugin must point at a
+   file this repository actually contains.
 
 Usage: python3 scripts/validate.py
 Exit status 0 means the checks passed.
@@ -27,6 +33,8 @@ ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = ROOT / "schemas" / "plugin-1.1.0.schema.json"
 MANIFEST_PATH = ROOT / "plugin.json"
 SKILLS_DIR = ROOT / "skills"
+HOOKS_PATH = ROOT / "hooks.json"
+HOOKS_SCHEMA_PATH = ROOT / "schemas" / "hooks-1.1.0.schema.json"
 
 # Allowed top-level manifest fields, from the 1.1.0 schema (spec §5.2).
 ALLOWED_FIELDS = {
@@ -169,9 +177,79 @@ def check_skills() -> None:
         errors.append("skills/: no skill directory with a SKILL.md was found.")
 
 
+def agent_plugins_version(schema_id: object) -> str | None:
+    """The Agent Plugins version a canonical schema identifier names, or None."""
+    if not isinstance(schema_id, str):
+        return None
+    match = re.search(r"/schemas/(\d+\.\d+\.\d+)/", schema_id)
+    return match.group(1) if match else None
+
+
+def check_hooks(manifest_version: str | None) -> None:
+    if not HOOKS_PATH.is_file():
+        errors.append("hooks.json: missing (this plugin ships a UserPromptSubmit hook).")
+        return
+    try:
+        hooks = json.loads(HOOKS_PATH.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError) as e:
+        errors.append(f"hooks.json is not valid JSON: {e}")
+        return
+    if not isinstance(hooks, dict):
+        errors.append("hooks.json must contain a top-level JSON object.")
+        return
+
+    with HOOKS_SCHEMA_PATH.open(encoding="utf-8") as f:
+        schema = json.load(f)
+    validator = Draft202012Validator(schema)
+    for issue in sorted(validator.iter_errors(hooks), key=lambda i: list(i.absolute_path)):
+        path = "/".join(str(p) for p in issue.absolute_path) or "(root)"
+        errors.append(f"hooks.json {path}: {issue.message}")
+
+    # hooks.json must target the same Agent Plugins version as plugin.json
+    # (spec §7.3.2 rule 2, §10.1).
+    hooks_version = agent_plugins_version(hooks.get("$schema"))
+    if manifest_version is not None and hooks_version != manifest_version:
+        errors.append(
+            f"hooks.json targets Agent Plugins {hooks_version} but plugin.json targets {manifest_version}."
+        )
+
+    # Every handler command and argument must resolve: a "./" command is a
+    # plugin-relative path that must name a file this repository contains, and
+    # a ${PLUGIN_ROOT}/ argument must point at a file here too. A bare command
+    # name (like "node") is an executable resolved on the client's PATH; the
+    # script it runs is checked through its arguments.
+    for event, handlers in (hooks.get("hooks") or {}).items():
+        if not isinstance(handlers, list):
+            continue  # reported by the schema validation above
+        for i, handler in enumerate(handlers):
+            if not isinstance(handler, dict):
+                continue
+            command = handler.get("command")
+            if isinstance(command, str) and command.startswith("./"):
+                target = ROOT / command[2:]
+                if not target.is_file():
+                    errors.append(f"hooks.json hooks.{event}[{i}]: command \"{command}\" does not name a file in this repository.")
+            args = handler.get("args")
+            if isinstance(args, list):
+                for arg in args:
+                    if isinstance(arg, str) and arg.startswith("${PLUGIN_ROOT}/"):
+                        target = ROOT / arg[len("${PLUGIN_ROOT}/"):]
+                        if not target.is_file():
+                            errors.append(f"hooks.json hooks.{event}[{i}]: argument \"{arg}\" does not name a file in this repository.")
+
+
 def main() -> int:
+    manifest_version: str | None = None
     check_manifest()
     check_skills()
+    if MANIFEST_PATH.is_file():
+        try:
+            manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+            if isinstance(manifest, dict):
+                manifest_version = agent_plugins_version(manifest.get("$schema"))
+        except (json.JSONDecodeError, OSError):
+            pass  # reported by check_manifest()
+    check_hooks(manifest_version)
     for w in warnings:
         print(f"WARNING: {w}")
     if errors:
@@ -180,7 +258,9 @@ def main() -> int:
         print(f"\n{len(errors)} error(s), {len(warnings)} warning(s).")
         return 1
     print("OK: plugin.json validates against the Agent Plugins 1.1.0 schema;")
-    print("OK: skill frontmatter satisfies the Agent Skills specification.")
+    print("OK: skill frontmatter satisfies the Agent Skills specification;")
+    print("OK: hooks.json validates against the Agent Plugins 1.1.0 hooks schema")
+    print("    and its handlers name files this repository contains.")
     return 0
 
 
