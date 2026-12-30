@@ -6,6 +6,12 @@
         "command": "node",
         "args": ["${PLUGIN_ROOT}/hooks/remember-reminder.mjs"]
       }
+    ],
+    "Stop": [
+      {
+        "command": "node",
+        "args": ["${PLUGIN_ROOT}/hooks/save-before-stop.mjs"]
+      }
     ]
   }
 }

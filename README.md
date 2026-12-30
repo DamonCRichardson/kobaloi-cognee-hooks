@@ -28,7 +28,7 @@ It uses the tool names and parameters of the self-hosted server
 (`remember`, `recall`, `forget`), not Cognee's hosted cloud service.
 
 The plugin contains no `mcp.json`: the Cognee MCP server is part of Kobaloi's
-own setup. It does ship one hook — the reminder hook below.
+own setup. It does ship two hooks — the reminder and stop hooks below.
 
 ## The reminder hook
 
@@ -44,13 +44,33 @@ the reminder reaches the bot before it answers.
 The hook only prints text: it never contacts Cognee or any network service,
 and it expresses no decision — it never denies a request.
 
+## The stop hook
+
+`hooks.json` also registers one `Stop` hook (Agent Plugins 1.1.0, spec
+§7.3.8, with no matcher): `hooks/save-before-stop.mjs`, run with `node`. When
+the bot has produced its response and would otherwise finish its turn, the
+hook asks it to keep working one more step: save anything from this exchange
+worth remembering with the Cognee `remember` tool, following the
+`cognee-memory` skill, and then finish. Kobaloi honors that request — it
+presents the reason to the bot as the instruction for the continued work and
+lets the loop take another step.
+
+When the Stop input's `continuation_active` is true — the work is already
+fulfilling a continuation an earlier hook requested — the hook prints nothing
+and the bot finishes, so the hook can never loop on its own continuation.
+
+Like the reminder hook, it only prints text: it never contacts Cognee or any
+network service.
+
 ## Layout
 
 ```
 plugin.json                          Agent Plugins 1.1.0 manifest
 hooks.json                           Agent Plugins 1.1.0 hooks: one
-                                     UserPromptSubmit handler
+                                     UserPromptSubmit handler and one Stop
+                                     handler
 hooks/remember-reminder.mjs          the reminder hook (Node)
+hooks/save-before-stop.mjs           the stop hook (Node)
 skills/cognee-memory/SKILL.md        the memory skill
 schemas/plugin-1.1.0.schema.json     verbatim copy of the official 1.1.0
                                      manifest schema (Apache-2.0), for
