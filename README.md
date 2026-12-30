@@ -10,6 +10,10 @@ The plugin ships one skill, `skills/cognee-memory/SKILL.md`, which turns
 Cognee — the self-hosted Cognee MCP server Kobaloi already runs — into the
 bot's long-term memory. The skill tells the bot to:
 
+- **use one dataset of its own**, named after the bot itself — its name in
+  lowercase followed by `_memory` (a bot named Eris uses `eris_memory`) — and
+  pass it on every `remember`, `recall`, and `forget` call, never the server's
+  shared default dataset;
 - **recall first**, before answering anything that may depend on earlier
   conversations;
 - **save** durable facts, decisions, and preferences as complete,
