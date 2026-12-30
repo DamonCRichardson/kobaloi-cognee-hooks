@@ -20,9 +20,9 @@ bot's long-term memory. The skill tells the bot to:
   self-contained sentences;
 - **never store secrets** (passwords, API keys, tokens, …);
 - **never delete** without the user's explicit yes;
-- claim a save only after the save tool actually succeeded, and end every
-  answer that recalled or saved memory with a short 🧠 line saying what
-  Cognee did.
+- claim only that a save was queued — `remember` with `background: true`
+  returns before the pipeline finishes — and end every answer that recalled or
+  queued memory with a short 🧠 line saying what Cognee did.
 
 It uses the tool names and parameters of the self-hosted server
 (`remember`, `recall`, `forget`), not Cognee's hosted cloud service.
